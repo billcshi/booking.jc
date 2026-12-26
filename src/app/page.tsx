@@ -1,3 +1,4 @@
+import { calendarClock, installationZone } from "../../scripts/time-zone.mjs";
 import { blackoutLabel } from "@/lib/i18n";
 import Link from "next/link";
 import { getSetting, listBlackouts, listStays, publicSchedule } from "@/lib/db";
@@ -19,24 +20,15 @@ function nights(start: string, end: string) {
   return result;
 }
 
-function localToday(timeZone: string) {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
-}
-
 export default async function Home({
   searchParams,
 }: {
   searchParams: Promise<{ error?: string }>;
 }) {
   const { t, locale } = await getI18n();
-  const timeZone = process.env.APP_TIME_ZONE ?? "UTC",
-    today = localToday(timeZone),
-    stays = listStays().filter((stay) => !stay.ends_on || stay.ends_on > today),
+  const all = listStays();
+  const { defaultZone, days } = calendarClock(all, installationZone());
+  const stays = all.filter((stay) => !stay.ends_on || stay.ends_on > days[stay.id]),
     requests = publicSchedule(),
     blackouts = listBlackouts(),
     { error } = await searchParams,
@@ -84,6 +76,8 @@ export default async function Home({
     }
     return {
       id: stay.id,
+      zone: stay.time_zone || defaultZone,
+      today: days[stay.id],
       name: stay.name,
       location: unlocked ? stay.location : "",
       starts_on: stay.starts_on,
@@ -129,7 +123,6 @@ export default async function Home({
           showSmokingNotice={showSmokingNotice}
           showAlcoholNotice={showAlcoholNotice}
           showQuietHoursNotice={showQuietHoursNotice}
-          timeZone={timeZone}
           submissionKey={randomUUID()}
         />
       </section>

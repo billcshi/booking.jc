@@ -20,7 +20,7 @@ export const db =
   });
 if (process.env.NODE_ENV !== "production") globalDb.bookingJcDb = db;
 
-export type Stay = { id: number; name: string; location: string; starts_on: string | null; ends_on: string | null; total_capacity: number };
+export type Stay = { time_zone: string | null; id: number; name: string; location: string; starts_on: string | null; ends_on: string | null; total_capacity: number };
 export type StayResource = { id:number; stay_id:number; name:string; capacity:number; priority:number; admin_only:number; requires_sofa_consent:number };
 export type RequestAllocation = { request_id:number; resource_id:number; seats:number };
 export type InviteKey = { id:number; guest_name:string; code:string; version:number; active:number; use_count:number; last_used_at:string|null; created_at:string };

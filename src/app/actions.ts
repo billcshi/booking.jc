@@ -1,5 +1,6 @@
 "use server";
 
+import { validZone, installationZone, localDay } from "../../scripts/time-zone.mjs";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -44,8 +45,10 @@ export async function submitRequest(form: FormData) {
   let token=randomBytes(24).toString("base64url");
   const exclusive=Boolean(form.get("exclusive"));
   const tx=db.transaction(()=>{
-    const stay=db.prepare("SELECT starts_on,ends_on FROM stays WHERE id=? AND is_public=1").get(stayId) as {starts_on:string|null;ends_on:string|null}|undefined;
-    if (!stay || (stay.starts_on && start<stay.starts_on) || (stay.ends_on && end>stay.ends_on))throw new Error("dates");
+    const stay=db.prepare(`SELECT starts_on,ends_on,COALESCE(time_zone,
+      (SELECT time_zone FROM stays WHERE starts_on IS NULL AND ends_on IS NULL LIMIT 1)) AS zone
+      FROM stays WHERE id=? AND is_public=1`).get(stayId) as {starts_on:string|null;ends_on:string|null;zone:string|null}|undefined;
+    if (!stay || start < localDay(stay.zone || installationZone()) || (stay.starts_on && start<stay.starts_on) || (stay.ends_on && end>stay.ends_on))throw new Error("dates");
     if(db.prepare("SELECT id FROM blackouts WHERE stay_id=? AND starts_on < ? AND ends_on > ? LIMIT 1").get(stayId,end,start))throw new Error("blocked");
     if(approvedExclusiveConflict(db,{stayId,startsOn:start,endsOn:end,exclusive}))throw new Error("conflict");
     const isHome=!stay.starts_on&&!stay.ends_on;
@@ -200,8 +203,16 @@ export async function rotateTrackingToken(form:FormData){await requireAdmin();co
 
 export async function resetCalendarFeed(){await requireAdmin();db.transaction(()=>{db.prepare("UPDATE settings SET value=? WHERE key='calendar_feed_token'").run(randomBytes(24).toString("base64url"));addAuditLog("calendar_feed.rotated","setting",null)}) .immediate();revalidatePath("/admin");redirect("/admin?feed_rotated=1")}
 
+function readZone(form: FormData) {
+  const zone = form.get("time_zone");
+  if (zone && !validZone(zone)) redirect("/admin?error=zone");
+  return zone || null;
+}
+
 export async function createStay(form: FormData) {
-  await requireAdmin(); const name=text(form,"name",100), location=text(form,"location",120);
+  await requireAdmin();
+  const zone = readZone(form);
+  const name=text(form,"name",100), location=text(form,"location",120);
   if (!name || !location) return;
   const start=text(form,"starts_on")||null, end=text(form,"ends_on")||null;
   if (!start || !end || !validIsoDate(start) || !validIsoDate(end) || start>=end) return;
@@ -210,7 +221,7 @@ export async function createStay(form: FormData) {
   const tx=db.transaction(()=>{
     const home=form.get("block_home")?db.prepare("SELECT id FROM stays WHERE starts_on IS NULL ORDER BY id LIMIT 1").get() as {id:number}|undefined:undefined;
     if(home&&db.prepare("SELECT id FROM requests WHERE deleted_at IS NULL AND stay_id=? AND status='approved' AND starts_on < ? AND ends_on > ? LIMIT 1").get(home.id,end,start))throw new Error("conflict");
-    const id=Number(db.prepare("INSERT INTO stays (name,location,starts_on,ends_on) VALUES (?,?,?,?)").run(name,location,start,end).lastInsertRowid);
+    const id=Number(db.prepare("INSERT INTO stays (name,location,starts_on,ends_on,time_zone) VALUES (?,?,?,?,?)").run(name,location,start,end,zone).lastInsertRowid);
     lines.forEach((line,i)=>{ const [rawResource,cap]=line.split("|").map(x=>x.trim()); const resource=rawResource.slice(0,100); const parsed=Number(cap); const capacity=Number.isInteger(parsed)&&parsed>=1&&parsed<=8?parsed:1; if(!resource) throw new Error("Invalid resource"); db.prepare("INSERT INTO resources (stay_id,name,capacity,priority) VALUES (?,?,?,?)").run(id,resource,capacity,i+1); });
     if(home)db.prepare("INSERT INTO blackouts (stay_id,starts_on,ends_on,reason) VALUES (?,?,?,?)").run(home.id,start,end,`外出：${name}`);
     addAuditLog("stay.created","stay",id);
@@ -221,6 +232,8 @@ export async function createStay(form: FormData) {
 
 export async function editStay(form:FormData) {
   await requireAdmin();
+  const zone = readZone(form);
+
   const stayId=Number(text(form,"stay_id",20)),name=text(form,"name",100),location=text(form,"location",120);
   const start=text(form,"starts_on"),end=text(form,"ends_on");
   if(!name||!location||!validIsoDate(start)||!validIsoDate(end)||start>=end)redirect("/admin?error=trip_form");
@@ -239,7 +252,7 @@ export async function editStay(form:FormData) {
     for(const resource of existing.slice(parsed.length))if(db.prepare("SELECT 1 FROM allocations WHERE resource_id=? LIMIT 1").get(resource.id))throw new Error("trip_capacity");
     const linkedHomeBlock=db.prepare("SELECT id,stay_id FROM blackouts WHERE starts_on=? AND ends_on=? AND reason_type IS NULL AND reason=? LIMIT 1").get(stay.starts_on,stay.ends_on,`外出：${stay.name}`) as {id:number;stay_id:number}|undefined;
     if(linkedHomeBlock&&db.prepare("SELECT 1 FROM requests WHERE deleted_at IS NULL AND stay_id=? AND status='approved' AND starts_on < ? AND ends_on > ? LIMIT 1").get(linkedHomeBlock.stay_id,end,start))throw new Error("conflict");
-    db.prepare("UPDATE stays SET name=?,location=?,starts_on=?,ends_on=? WHERE id=?").run(name,location,start,end,stayId);
+    db.prepare("UPDATE stays SET name=?,location=?,starts_on=?,ends_on=?,time_zone=? WHERE id=?").run(name,location,start,end,zone,stayId);
     parsed.forEach((resource,index)=>{const prior=existing[index];if(prior)db.prepare("UPDATE resources SET name=?,capacity=?,priority=? WHERE id=?").run(resource.name,resource.capacity,resource.priority,prior.id);else db.prepare("INSERT INTO resources (stay_id,name,capacity,priority) VALUES (?,?,?,?)").run(stayId,resource.name,resource.capacity,resource.priority);});
     for(const resource of existing.slice(parsed.length))db.prepare("DELETE FROM resources WHERE id=?").run(resource.id);
     if(linkedHomeBlock)db.prepare("UPDATE blackouts SET starts_on=?,ends_on=?,reason=? WHERE id=?").run(start,end,`外出：${name}`,linkedHomeBlock.id);
@@ -251,6 +264,8 @@ export async function editStay(form:FormData) {
 
 export async function editHome(form:FormData) {
   await requireAdmin();
+  const zone = readZone(form);
+
   const stayId=Number(text(form,"stay_id",20)),name=text(form,"name",100),location=text(form,"location",120),hostDisplayName=text(form,"host_display_name",40);
   const showSmokingNotice=form.get("show_smoking_notice")?"1":"0",showAlcoholNotice=form.get("show_alcohol_notice")?"1":"0",showQuietHoursNotice=form.get("show_quiet_hours_notice")?"1":"0";
   if(!Number.isInteger(stayId)||!name||!location||!hostDisplayName)redirect("/admin?error=home_form");
@@ -267,7 +282,7 @@ export async function editHome(form:FormData) {
     if(new Set(submittedIds).size!==submittedIds.length||submittedIds.some(id=>!existingIds.has(id)))throw new Error("home_resources");
     for(const resource of parsed){if(resource.id!==null&&resource.capacity<peakAllocatedSeats(resource.id))throw new Error("home_capacity");}
     for(const resource of existing){if(!submittedIds.includes(resource.id)&&db.prepare("SELECT 1 FROM allocations WHERE resource_id=? LIMIT 1").get(resource.id))throw new Error("home_capacity");}
-    db.prepare("UPDATE stays SET name=?,location=? WHERE id=?").run(name,location,stayId);
+    db.prepare("UPDATE stays SET name=?,location=?,time_zone=? WHERE id=?").run(name,location,zone,stayId);
     db.prepare("INSERT INTO settings (key,value) VALUES ('host_display_name',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(hostDisplayName);
     db.prepare("INSERT INTO settings (key,value) VALUES ('show_smoking_notice',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(showSmokingNotice);
     db.prepare("INSERT INTO settings (key,value) VALUES ('show_alcohol_notice',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(showAlcoholNotice);

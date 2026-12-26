@@ -1,3 +1,4 @@
+import { calendarClock, installationZone, localDay } from "../../../scripts/time-zone.mjs";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { isAdmin } from "@/lib/auth";
@@ -24,14 +25,6 @@ import { randomUUID } from "node:crypto";
 import SubmitButton from "@/app/submit-button";
 import OperationsPanel from "./operations-panel";
 export const dynamic = "force-dynamic";
-function todayInAppTimeZone() {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: process.env.APP_TIME_ZONE ?? "UTC",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
-}
 export default async function Admin({
   searchParams,
 }: {
@@ -88,13 +81,15 @@ export default async function Admin({
     request_bounds:{zh:"这条记录的入住日期超出了当前旅行住宿范围，请先调整记录日期。",en:"This request falls outside the trip dates."}, dates:{zh:"退房日期必须晚于入住日期。",en:"Check-out must be after check-in."},
     range:{zh:"一次历史补录最多支持 10 年。",en:"A historical entry may span at most 10 years."}, people:{zh:"人数必须是 1–8 人。",en:"Party size must be 1–8."}, trip_form:{zh:"请检查旅行名称、地点和日期。",en:"Check the trip name, location, and dates."},
     trip_dates:{zh:"旅行日期不能排除已有申请或不可住记录。",en:"Trip dates cannot exclude existing requests or unavailable periods."}, trip_resources:{zh:"请按“睡位名称 | 人数”填写，每个睡位支持 1–8 人。",en:"Enter each space as name | capacity, with capacity 1–8."},
+    zone:{zh:"请选择有效时区。",en:"Choose a valid time zone."},
     trip_capacity:{zh:"正在使用的睡位不能删除，容量也不能低于现有分配。",en:"In-use spaces cannot be removed or reduced below current assignments."}, home_form:{zh:"请检查 Host 显示名、固定住所名称和地点。",en:"Check the host display name, home name, and location."},
     home_resources:{zh:"请至少保留一个公开睡位，并检查名称、容量和选项。",en:"Keep at least one public sleeping space and check its settings."}, home_capacity:{zh:"已有分配的睡位不能删除，容量也不能低于其历史峰值。",en:"Assigned spaces cannot be removed or reduced below their historical peak."},
     trip_active:{zh:"该旅行仍有待确认或已确认住客；请先取消或拒绝这些记录，再删除旅行。",en:"This trip still has pending or approved guests."}, form:{zh:"请检查填写内容。",en:"Check the form details."}, blocked:{zh:"所选日期包含不可住时段。",en:"The selected dates include an unavailable period."},
     capacity:{zh:"空间不足，或与已有独占住宿冲突；请先调整其他预约。",en:"Not enough capacity, or the stay conflicts with an exclusive booking."}, conflict:{zh:"所选不可住时段与已确认住宿冲突。",en:"The unavailable period conflicts with an approved stay."},
   };
   const selectedError=errorMessages[error??"capacity"]??errorMessages.capacity, errorMessage=en?selectedError.en:selectedError.zh;
-  const today = todayInAppTimeZone();
+  const fallback = installationZone();
+  const { defaultZone, days } = calendarClock(stays, fallback);
   const home = stays.find((stay) => !stay.starts_on && !stay.ends_on);
   const homeResources = home
     ? resources.filter((resource) => resource.stay_id === home.id)
@@ -103,7 +98,7 @@ export default async function Admin({
     ? JSON.stringify([
         home.id,
         home.name,
-        home.location,
+        home.location, home.time_zone,
         hostDisplayName,
         showSmokingNotice,
         showAlcoholNotice,
@@ -142,7 +137,7 @@ export default async function Admin({
             requests={requests}
             resources={resources}
             allocations={allocations}
-            today={today}
+            days={days} fallbackDay={days[home?.id ?? 0] ?? localDay(defaultZone)}
           />
 
           <AdminPanel
@@ -209,7 +204,7 @@ export default async function Admin({
           {home && (
             <HomeManager
               key={homeEditorVersion}
-              home={home}
+              home={home} fallback={fallback}
               resources={homeResources}
               hostDisplayName={hostDisplayName}
               showSmokingNotice={showSmokingNotice}
@@ -218,7 +213,7 @@ export default async function Admin({
             />
           )}
           <BlackoutManager stays={stays} blackouts={blackouts} />
-          <TripManager stays={stays} resources={resources} today={today} />
+          <TripManager stays={stays} resources={resources} days={days} defaultZone={defaultZone} />
           <GroupKeyManager
             groupKey={groupKey}
             inviteKeys={inviteKeys}

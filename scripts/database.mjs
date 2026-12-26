@@ -223,6 +223,9 @@ export function initializeDatabase({
         ON admin_api_idempotency(created_at);
     `);
 
+    if (!db.prepare("PRAGMA table_info(stays)").all().some(column => column.name === "time_zone")) {
+      db.exec("ALTER TABLE stays ADD COLUMN time_zone TEXT");
+    }
     if (!db.prepare("PRAGMA table_info(blackouts)").all().some(column => column.name === "reason_type")) {
       db.exec("ALTER TABLE blackouts ADD COLUMN reason_type TEXT");
     }

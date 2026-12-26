@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { localDay } from "../../scripts/time-zone.mjs";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import { submitRequest, unlockGroup } from "./actions";
 import { useI18n } from "./locale-provider";
 import SubmitButton from "./submit-button";
@@ -14,6 +16,8 @@ type Night = {
   exclusive?: boolean;
 };
 type StayView = {
+  zone: string;
+  today: string;
   id: number;
   name: string;
   location: string;
@@ -29,13 +33,8 @@ function iso(date: Date) {
 function add(date: string, days: number) {
   return iso(new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY));
 }
-function localToday(timeZone: string) {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
+function focusDay(stay: StayView) {
+  return stay.starts_on && stay.starts_on > stay.today ? stay.starts_on : stay.today;
 }
 function monthOf(date: string) {
   return date.slice(0, 7);
@@ -69,7 +68,6 @@ export default function BookingCalendar({
   showSmokingNotice,
   showAlcoholNotice,
   showQuietHoursNotice,
-  timeZone,
   submissionKey,
 }: {
   stays: StayView[];
@@ -80,15 +78,27 @@ export default function BookingCalendar({
   showSmokingNotice: boolean;
   showAlcoholNotice: boolean;
   showQuietHoursNotice: boolean;
-  timeZone: string;
   submissionKey: string;
 }) {
   const { locale, t } = useI18n();
   const weekdays = locale === "en" ? ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] : ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
   const [stayId, setStayId] = useState(stays[0]?.id ?? 0),
     stay = stays.find((x) => x.id === stayId) ?? stays[0];
-  const today = localToday(timeZone);
-  const initialFocus = stay?.starts_on ?? today,
+  const router = useRouter();
+  const today = stay?.today;
+  useEffect(() => {
+    const check = () => {
+      if (document.visibilityState === "visible" &&
+          stays.some(s => localDay(s.zone) !== s.today)) router.refresh();
+    };
+    const timer = setInterval(check, 30000);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [router, stays]);
+  const initialFocus = stay ? focusDay(stay) : "",
     initial = monthOf(initialFocus);
   const [month, setMonth] = useState(initial),
     [focus, setFocus] = useState(initialFocus),
@@ -98,7 +108,19 @@ export default function BookingCalendar({
     [showHistory, setShowHistory] = useState(
       Boolean(stay?.starts_on && stay.starts_on < today),
     );
+  const [previousDay, setPreviousDay] = useState(today);
   if (!stay) return null;
+  if (today !== previousDay) {
+    setPreviousDay(today);
+    if (focus === previousDay && !start) {
+      setFocus(initialFocus);
+      if (month === monthOf(previousDay)) setMonth(initial);
+    }
+    if (start && start < today) {
+      setStart("");
+      setEnd("");
+    }
+  }
   const cells = monthGrid(month),
     night = stay.nights[focus] ?? { approved: 0, people: 0, pending: 0, guests: [] },
     remaining = Math.max(0, stay.total_capacity - night.approved),
@@ -108,13 +130,14 @@ export default function BookingCalendar({
   function switchStay(id: number) {
     const next = stays.find((x) => x.id === id)!;
     setStayId(id);
+    setPreviousDay(next.today);
     setStart("");
     setEnd("");
     setExclusive(false);
-    const d = next.starts_on ?? today;
+    const d = focusDay(next);
     setMonth(monthOf(d));
     setFocus(d);
-    setShowHistory(Boolean(next.starts_on && next.starts_on < today));
+    setShowHistory(Boolean(next.starts_on && next.starts_on < next.today));
   }
   function inTripNight(day: string) {
     return (
@@ -228,6 +251,7 @@ export default function BookingCalendar({
           </div>
         </section>
       )}
+      <small className="muted">{locale === "en" ? "Local date" : "当地日期"} · {today} · {stay.zone}</small>
       <div className="heat-legend">
         <span className="empty">{t("空")}</span><span className="low">{t("少量占用")}</span><span className="high">{t("接近满")}</span><span className="full">{t("已满")}</span><span className="exclusive">{t("独占")}</span><span className="blocked">{t("不可住")}</span>{isTrip && <span className="outside">{t("非行程")}</span>}
       </div>
@@ -284,7 +308,7 @@ export default function BookingCalendar({
               <button
                 type="button"
                 onClick={() => {
-                  const d = stay.starts_on ?? today;
+                  const d = focusDay(stay);
                   setMonth(monthOf(d));
                   setFocus(d);
                 }}

@@ -49,7 +49,7 @@ Set these values in `.env`:
 - `ADMIN_PASSWORD`: strong password of at least 16 characters
 - `AGENT_TOKEN`: independent random Agent Token of at least 32 characters for the trusted AI Agent
 - `SESSION_SECRET`: random signing secret of at least 32 characters
-- `APP_TIME_ZONE`: IANA time-zone name used by the admin date view
+- `APP_TIME_ZONE`: IANA installation default for public and admin dates. Home overrides this default; a trip override takes precedence. On UTC hosts set this before initialization or edit Home afterward.
 - `HOST_PORT`: port published on the Docker host
 
 Startup rejects missing, weak, or known placeholder credentials. Initialization

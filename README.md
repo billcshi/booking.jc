@@ -125,7 +125,7 @@ at `http://localhost:3000/admin`.
 | `ADMIN_PASSWORD` | Host-console password | At least 16 characters |
 | `AGENT_TOKEN` | Independent Agent Token for the trusted AI Agent Admin API | At least 32 random characters; server-only |
 | `SESSION_SECRET` | HMAC key for signed sessions | At least 32 random characters |
-| `APP_TIME_ZONE` | Time zone used for the admin calendar's current date | IANA zone such as `UTC` |
+| `APP_TIME_ZONE` | Defaults to the host zone at initialization. Override in Home settings; each trip can inherit or override it. Calendar and archive cutoffs use local dates without shifting reservations. | IANA zone such as `UTC` |
 | `HOST_PORT` | Host port published by Docker Compose | Defaults to `3000` |
 | `TRUST_PROXY` | Trust proxy-provided client IP headers for rate limiting | Set to `1` only behind a proxy that removes and rewrites incoming forwarding headers |
 | `INITIAL_HOME_NAME` | Initial permanent-stay display name | Non-sensitive labels only |

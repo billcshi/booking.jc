@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
+import { installationZone } from "./time-zone.mjs";
 import path from "node:path";
 
 const environmentPath = path.join(process.cwd(), ".env");
@@ -35,7 +36,7 @@ if (fs.existsSync(environmentPath)) {
     `ADMIN_PASSWORD=${randomBytes(24).toString("base64url")}`,
     `AGENT_TOKEN=${randomHex()}`,
     `SESSION_SECRET=${randomHex()}`,
-    "APP_TIME_ZONE=UTC",
+    `APP_TIME_ZONE=${installationZone()}`,
     `HOST_PORT=${publishedPort}`,
     "TRUST_PROXY=0",
     "INITIAL_HOME_NAME=Home",

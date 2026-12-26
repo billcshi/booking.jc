@@ -123,7 +123,7 @@ Guest bed | 2 | normal; Sofa | 1 | sofa; Air mattress | 1 | hidden
 | `ADMIN_PASSWORD` | 管理员密码 | 至少 16 位 |
 | `AGENT_TOKEN` | 受信任 AI Agent Admin API 的独立 Agent Token | 至少 32 位随机字符；仅服务端使用 |
 | `SESSION_SECRET` | Session HMAC 密钥 | 至少 32 位随机字符 |
-| `APP_TIME_ZONE` | Admin 日历计算“今天”时使用的时区 | IANA 时区，例如 `UTC` |
+| `APP_TIME_ZONE` | 初始化时自动读取主机时区。管理页可在固定住所设置默认时区，旅行住宿可单独设置或继承默认值。仅影响当地日期和归档，不移动预订日期 | IANA 时区，例如 `UTC` |
 | `HOST_PORT` | Docker Compose 对外端口 | 默认 `3000` |
 | `TRUST_PROXY` | 是否信任代理提供的客户端 IP 头用于限流 | 仅当代理会清除并重写外部转发头时设为 `1` |
 | `INITIAL_HOME_NAME` | 首次初始化的住所名称 | 只能填写不敏感的通用标签 |

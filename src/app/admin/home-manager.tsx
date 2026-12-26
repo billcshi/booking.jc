@@ -1,5 +1,6 @@
 "use client";
 
+import ZoneField from "./zone-field";
 import { useState } from "react";
 import { editHome } from "@/app/actions";
 import type { Stay, StayResource } from "@/lib/db";
@@ -9,14 +10,14 @@ import { useI18n } from "../locale-provider";
 type EditableResource = StayResource & { rowKey: string };
 
 export default function HomeManager({
-  home,
+  home, fallback,
   resources,
   hostDisplayName,
   showSmokingNotice,
   showAlcoholNotice,
   showQuietHoursNotice,
 }: {
-  home: Stay;
+  home: Stay; fallback: string;
   resources: StayResource[];
   hostDisplayName: string;
   showSmokingNotice: boolean;
@@ -90,6 +91,7 @@ export default function HomeManager({
               <input name="location" defaultValue={home.location} required maxLength={120} />
             </label>
           </div>
+          <ZoneField home value={home.time_zone} fallback={fallback} />
           <fieldset className="house-rule-settings" aria-describedby="house-rule-settings-help">
             <legend>{t("入住须知")}</legend>
             <p id="house-rule-settings-help">{t("分别控制固定住所公开页面上的三条提示。")}</p>

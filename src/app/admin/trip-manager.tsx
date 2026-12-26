@@ -1,5 +1,6 @@
 "use client";
 
+import ZoneField from "./zone-field";
 import { useState } from "react";
 import { createStay, deleteStay, editStay } from "@/app/actions";
 import type { Stay, StayResource } from "@/lib/db";
@@ -9,16 +10,16 @@ import { useI18n } from "../locale-provider";
 export default function TripManager({
   stays,
   resources,
-  today,
+  days, defaultZone,
 }: {
   stays: Stay[];
   resources: StayResource[];
-  today: string;
+  days: Record<number, string>; defaultZone: string;
 }) {
   const { locale, t } = useI18n();
   const trips = stays.filter((stay) => stay.starts_on && stay.ends_on);
-  const current = trips.filter((stay) => stay.ends_on! > today);
-  const archived = trips.filter((stay) => stay.ends_on! <= today).reverse();
+  const current = trips.filter((stay) => stay.ends_on! > days[stay.id]);
+  const archived = trips.filter((stay) => stay.ends_on! <= days[stay.id]).reverse();
   const [query, setQuery] = useState("");
   const archivedMatches = archived.filter((stay) =>
     `${stay.name} ${stay.location} ${stay.starts_on} ${stay.ends_on}`
@@ -34,6 +35,7 @@ export default function TripManager({
           {stay.name} · {stay.starts_on} → {stay.ends_on}
         </summary>
         <form action={editStay}>
+          <ZoneField value={stay.time_zone} fallback={defaultZone} />
           <input type="hidden" name="stay_id" value={stay.id} />
           <div className="row">
             <label>
@@ -98,6 +100,7 @@ export default function TripManager({
       <details className="admin-subpanel">
         <summary>{t("创建旅行住宿")}</summary>
         <form action={createStay}>
+          <ZoneField fallback={defaultZone} />
           <div className="row">
             <label>
               {t("名称")}

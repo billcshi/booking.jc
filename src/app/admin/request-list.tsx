@@ -316,21 +316,21 @@ export default function RequestList({
   requests,
   resources,
   allocations,
-  today,
+  days, fallbackDay,
 }: {
   requests: BookingRequest[];
   resources: StayResource[];
   allocations: RequestAllocation[];
-  today: string;
+  days: Record<number, string>; fallbackDay: string;
 }) {
   const { t } = useI18n();
   const changeRequests = requests
     .filter((request) => request.change_id)
     .sort((a, b) => (a.change_created_at ?? "").localeCompare(b.change_created_at ?? ""));
-  const current = requests.filter((request) => !request.change_id && request.ends_on > today);
+  const current = requests.filter((request) => !request.change_id && request.ends_on > (days[request.stay_id] ?? fallbackDay));
   const activeRequests = [...changeRequests, ...current];
   const archived = requests
-    .filter((request) => !request.change_id && request.ends_on <= today)
+    .filter((request) => !request.change_id && request.ends_on <= (days[request.stay_id] ?? fallbackDay))
     .sort((a, b) => b.ends_on.localeCompare(a.ends_on));
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
